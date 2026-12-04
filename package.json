@@ -1,0 +1,7 @@
+{
+  "name": "emost-product-name-tool",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "이모스트 사내용 네이버 스마트스토어 상품명 최적화 도구"
+}

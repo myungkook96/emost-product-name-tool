@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>상품명 최적화 도구</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 사내 업무 도구 — 차분하고 정확하게, 판정은 분명하게
+   IDEA: 상품 등록 전 검수표 — 항목마다 통과/주의/위반 도장
+   PICTURE: 도구 자체가 그림 — 입력란, 실시간 검수표, 추천안 카드
+   COLOUR and TYPE: 흰 바탕·먹색 글자·산호색 강조 1개 / IBM Plex Sans KR
+   LAYOUT: 위 입력+검수표 2단, 아래 추천안 3장, 맨 아래 공유 기록 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111316);--ink:light-dark(#15171a,#ecebe7);--mute:light-dark(#5d6269,#a4a8ae);--line:light-dark(#e2e0db,#2d3137);--card:light-dark(#f6f5f2,#1a1d21);--acc:light-dark(#d4452a,#ff7d5e);--acc2:light-dark(#fbe9e4,#3a211b);--ok:light-dark(#17774c,#4fc58c);--warn:light-dark(#a1620b,#f1b45c);--bad:light-dark(#c22a2a,#ff6d6d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2{margin:0;line-height:1.1;text-wrap:balance}h2{font-size:22px}
+button,input,textarea,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 16px;font-weight:500}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn-p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.muted{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);padding-block:20px}
+.top .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between}
+.top h1{font-size:clamp(26px,3.4vw,36px)}.top h1 b{color:var(--acc)}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>스마트스토어 상품명 <b>검수기</b></h1>
+  <p class="muted" style="margin:0">이모스트 사내용 · 규칙 검사는 실시간, 추천안은 Claude가 작성</p>
+</div></header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.f{display:grid;gap:14px}
+.f label{display:grid;gap:6px;font-weight:500;font-size:15px}
+.f label span.muted{font-weight:400}
+.f input,.f textarea{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:11px 13px;min-height:44px}
+.f textarea{min-height:120px;resize:vertical;line-height:1.55}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}@media(max-width:520px){.row2{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:18px!important;font-weight:500}
+.drop{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px dashed var(--line);border-radius:10px;padding:10px 12px}
+.drop img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.score{display:flex;align-items:center;gap:18px;margin:12px 0 16px}
+.stamp{flex:none;width:96px;height:96px;border-radius:50%;border:4px solid currentColor;display:grid;place-items:center;text-align:center;transform:rotate(-8deg);font-weight:700;line-height:1.1;transition:transform .35s}
+.stamp b{display:block;font-size:30px}.stamp small{font-size:13px}
+.meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:currentColor;transition:width .3s}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.chk li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:15px;line-height:1.45}
+.chk li::before{content:"";width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--ok)}
+.chk li.warn::before{background:var(--warn)}.chk li.bad::before{background:var(--bad)}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}
+</style>
+<main class="band"><div class="wrap grid">
+  <form class="f" id="form" autocomplete="off">
+    <style>
+    .zone{display:grid;place-items:center;text-align:center;gap:6px;min-height:190px;padding:24px;border:2px dashed var(--acc);border-radius:16px;background:var(--acc2);cursor:pointer;transition:background .2s}
+    .zone strong{font-size:clamp(18px,2.2vw,21px);line-height:1.35}
+    .zone svg{width:44px;height:44px;color:var(--acc)}
+    .zone.on{background:var(--card);border-style:solid}
+    .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+    .thumbs:empty{display:none}
+    .thumbs figure{margin:0;position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+    .thumbs img{display:block;width:100%;height:110px;object-fit:cover;object-position:top}
+    .thumbs figcaption{font-size:13px;padding:5px 8px;line-height:1.35;overflow-wrap:anywhere}
+    .thumbs button{position:absolute;top:4px;right:4px;min-height:32px;width:32px;padding:0;border-radius:50%;background:var(--bg);font-size:18px;line-height:1}
+    .sub{border-top:1px solid var(--line);padding-top:14px}
+    </style>
+    <label class="zone" id="zone" for="img">
+      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="4"/><circle cx="17" cy="19" r="3.5"/><path d="M6 33l10-9 8 7 6-5 12 9"/></svg>
+      <strong>상품 페이지·상세페이지 캡처를<br>여기에 끌어다 놓으세요</strong>
+      <span class="muted">클릭해서 고르기 · Ctrl+V로 붙여넣기 · 여러 장 가능<br>세로로 긴 상세페이지는 자동으로 나눠서 읽습니다</span>
+    </label>
+    <input type="file" id="img" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="actions">
+      <button type="submit" class="btn-p" id="go">AI 상품명 만들기</button>
+      <button type="button" id="clear">모두 비우기</button>
+      <span class="muted" id="status" role="status"></span>
+    </div>
+    <label id="keybox" hidden>사내 접속 코드 <span class="muted">처음 한 번만 입력하면 이 브라우저에 저장됩니다</span>
+      <input type="password" id="akey" autocomplete="off" placeholder="관리자에게 받은 코드"></label>
+    <p class="muted sub" style="margin:0">아래 칸은 비워 두어도 됩니다. 이미지에서 읽은 내용이 자동으로 채워지고, 직접 고칠 수도 있습니다.</p>
+    <label>현재 상품명 <span class="muted">입력하는 즉시 오른쪽에서 검사합니다</span>
+      <input id="cur" class="big" placeholder="예: 다나은 면황토 사각 찜질팩 온찜질 면핫팩"></label>
+    <div class="row2">
+      <label>브랜드<input id="brand" placeholder="예: 다나은"></label>
+      <label>카테고리<input id="cat" placeholder="예: 생활/건강 > 찜질용품"></label>
+    </div>
+    <label>상세페이지 핵심 내용
+      <textarea id="detail" placeholder="소재·사용법·용도·원산지 — 이미지를 올리면 자동으로 채워집니다"></textarea></label>
+    <label>강조하고 싶은 판매 포인트 <span class="muted">(선택)</span><input id="point" placeholder="예: 부모님 선물용, 재사용 가능"></label>
+  </form>
+
+  <aside class="sheet" aria-label="현재 상품명 검수표">
+    <h2>현재 상품명 검수표</h2>
+    <div class="score" id="score"></div>
+    <ul class="chk" id="checks"></ul>
+    <p class="muted" style="margin:16px 0 0">검사 기준: 50자 이내 · 같은 단어 반복 금지 · 특수문자 금지 · 효능 단정 표현 금지 · 판매조건(무료배송·특가 등) 금지</p>
+  </aside>
+</div></main>
+
+<style>
+.res{border-top:1px solid var(--line)}
+.res-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+.tag-sample{font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:20px;padding:2px 10px}
+.probs{background:var(--acc2);border-radius:12px;padding:14px 18px;margin-bottom:20px}
+.probs h3{margin:0 0 6px;font-size:16px}.probs ul{margin:0;padding-left:20px}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:980px){.opts{grid-template-columns:minmax(0,1fr)}}
+.opt{border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:10px;align-content:start;background:var(--bg)}
+.opt.best{border:2px solid var(--acc)}
+.opt .lb{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:15px}
+.opt .lb em{font-style:normal;color:var(--acc);font-size:13px;white-space:nowrap}
+.opt textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:17px;font-weight:500;line-height:1.45;min-height:84px;resize:vertical;background:var(--card)}
+.opt .why{font-size:14px;color:var(--mute);margin:0}
+.mini{display:flex;flex-wrap:wrap;gap:6px}
+.mini span{font-size:13px;border-radius:20px;padding:2px 9px;background:var(--card);border:1px solid var(--line)}
+.mini span.bad{color:var(--bad);border-color:currentColor}.mini span.warn{color:var(--warn);border-color:currentColor}.mini span.ok{color:var(--ok)}
+.tags{margin-top:24px;display:grid;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:15px;background:var(--card)}
+.chips span.dup{color:var(--bad);border-color:currentColor;text-decoration:line-through}
+.notes{margin-top:18px;font-size:15px}.notes ul{margin:6px 0 0;padding-left:20px}
+.empty{color:var(--mute);border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center}
+</style>
+<section class="band res"><div class="wrap">
+  <div class="res-h"><h2>추천 상품명</h2><span class="tag-sample" id="sampleTag">예시: 다나은 황토 찜질팩 분석 결과</span></div>
+  <div id="result"></div>
+</div></section>
+
+<style>
+.hist{border-top:1px solid var(--line);background:var(--card)}
+.hist table{width:100%;border-collapse:collapse;font-size:15px;margin-top:14px}
+.hist th,.hist td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.hist th{font-size:13px;color:var(--mute);font-weight:500}
+.hist td.t{white-space:nowrap;color:var(--mute);font-size:14px}
+.hist td .ac{display:flex;gap:6px;flex-wrap:wrap}
+.hist td button{min-height:36px;padding:0 10px;font-size:14px}
+</style>
+<section class="band hist"><div class="wrap">
+  <h2 id="histTitle">팀 공유 기록</h2>
+  <p class="muted" id="histNote" style="margin:6px 0 0">AI 추천을 받을 때마다 자동 저장되어 함께 쓰는 직원 모두가 볼 수 있습니다. "불러오기"로 다시 편집하세요.</p>
+  <div id="hist"><p class="muted">기록을 불러오는 중…</p></div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const EFF=['치료','완화','통증','효능','효과','개선','예방','혈액순환','디스크','관절염','완치','특효','면역','의학','살균','항암'];
+const PROMO=['최저가','최고','1위','무료배송','특가','할인','이벤트','사은품','당일발송','인기','베스트','추천','세일','파격','한정','증정'];
+
+function check(name){
+  const s=(name||'').trim();if(!s)return{len:0,score:0,items:[['warn','상품명을 입력하세요']]};
+  const items=[],len=[...s].length;
+  if(len>50)items.push(['bad',`${len}자 — 50자를 넘었습니다. 핵심 키워드만 남기세요`]);
+  else if(len<15)items.push(['warn',`${len}자 — 짧아서 잡히는 검색어가 적습니다`]);
+  else items.push(['ok',`${len}자 — 적정 길이`]);
+  const sp=s.match(/[^\p{L}\p{N}\s]/gu);
+  items.push(sp?['bad','특수문자 사용: '+[...new Set(sp)].join(' ')]:['ok','특수문자 없음']);
+  const toks=s.split(/\s+/),cnt={};toks.forEach(t=>cnt[t]=(cnt[t]||0)+1);
+  const dup=Object.keys(cnt).filter(k=>cnt[k]>1);
+  items.push(dup.length?['bad','같은 단어 반복: '+dup.join(', ')]:['ok','반복 단어 없음']);
+  const inc=new Set();toks.forEach(a=>toks.forEach(b=>{if(a!==b&&a.length>=2&&b.includes(a))inc.add(`${a} → ${b}`)}));
+  if(inc.size)items.push(['warn','겹치는 단어: '+[...inc].join(', ')+' (의도한 게 아니면 하나로)']);
+  const e=EFF.filter(w=>s.includes(w));items.push(e.length?['bad','효능 단정 표현: '+e.join(', ')+' — 광고 규정 위반 소지']:['ok','효능 단정 표현 없음']);
+  const p=PROMO.filter(w=>s.includes(w));items.push(p.length?['bad','판매조건·홍보 문구: '+p.join(', ')]:['ok','홍보 문구 없음']);
+  if(/핫팩/.test(s)&&/찜질/.test(s))items.push(['warn','"핫팩"은 일회용 핫팩 검색과 섞입니다 — 찜질팩이면 빼는 편이 좋습니다']);
+  const bad=items.filter(i=>i[0]==='bad').length,warn=items.filter(i=>i[0]==='warn').length;
+  return{len,score:Math.max(0,100-bad*22-warn*8),items};
+}
+const grade=sc=>sc>=85?['ok','통과']:sc>=60?['warn','주의']:['bad','수정'];
+
+function renderCheck(){
+  const r=check($('cur').value),[g,label]=grade(r.score);
+  $('score').innerHTML=`<div class="stamp c-${g}"><span><b>${r.score}</b><small>${label}</small></span></div>
+    <div style="flex:1"><div style="font-weight:700">${r.len}자 / 50자</div><div class="meter c-${r.len>50?'bad':r.len<15?'warn':'ok'}"><i style="width:${Math.min(100,r.len*2)}%"></i></div></div>`;
+  $('checks').innerHTML=r.items.map(([l,t])=>`<li class="${l}">${esc(t)}</li>`).join('');
+}
+
+/* ---- 결과 ---- */
+let current={
+  problems:['"면황토"라고 썼지만 상세페이지는 "극세사 황토" — 상품명과 상세가 다릅니다','핵심 강점인 "냉찜질"과 "전자레인지"가 상품명에 없습니다','"핫팩"은 일회용 핫팩 검색과 섞여 구매로 이어지기 어렵습니다'],
+  options:[
+    {label:'균형형',name:'다나은 황토 찜질팩 전자레인지 냉온찜질 극세사 사각 온열팩 국산',why:'대표 키워드 찜질팩을 앞에 두고 사용법·기능·소재·국산을 모두 담음'},
+    {label:'용도·부위 공략형',name:'다나은 전자레인지 황토찜질팩 허리 어깨 무릎 냉온겸용 극세사 사각',why:'상세페이지의 허리·어깨·무릎 문구로 부위 검색 고객까지'},
+    {label:'짧은 브랜드형',name:'다나은 황토 냉온찜질팩 전자레인지용 사각 극세사',why:'모바일에서 잘리지 않고 브랜드가 또렷함'}],
+  tags:['황토팩','온열찜질','냉찜질팩','배찜질','생리통찜질','목찜질','부모님선물','효도선물','겨울선물','재사용찜질팩'],
+  category:'생활/건강 > 건강관리용품 > 찜질용품 > 찜질팩 (확인 필요)',
+  notes:['"황토찜질팩"과 "전자레인지찜질팩" 중 검색량이 큰 쪽을 네이버 광고 키워드 도구에서 확인해 앞에 두세요']
+};
+
+function renderResult(){
+  const d=current;
+  if(!d){$('result').innerHTML='<p class="empty">왼쪽에 상품 정보를 넣고 "AI 상품명 추천받기"를 누르세요.</p>';return}
+  const opts=(d.options||[]).map((o,i)=>`<div class="opt${i===0?' best':''}" data-i="${i}">
+     <div class="lb"><span>${esc(o.label)}</span>${i===0?'<em>가장 추천</em>':''}</div>
+     <textarea aria-label="${esc(o.label)} 상품명" data-i="${i}">${esc(o.name)}</textarea>
+     <div class="mini" data-m="${i}"></div>
+     <p class="why">${esc(o.why)}</p>
+     <div class="actions"><button type="button" data-copy="${i}">상품명 복사</button><button type="button" data-use="${i}">검수표로 보내기</button></div></div>`).join('');
+  $('result').innerHTML=(d.problems?.length?`<div class="probs"><h3>현재 상품명의 문제점</h3><ul>${d.problems.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:'')
+   +`<div class="opts">${opts}</div>
+   <div class="tags"><div class="actions" style="justify-content:space-between"><h2 style="font-size:18px">태그 ${(d.tags||[]).length}개 <span class="muted" style="font-weight:400">· 상품명과 겹치면 줄이 그어집니다</span></h2><button type="button" id="copyTags">태그 전체 복사</button></div><div class="chips" id="chips"></div></div>`
+   +`<div class="notes">${d.category?`<div><b>카테고리</b> ${esc(d.category)}</div>`:''}${d.notes?.length?`<ul>${d.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>`;
+  (d.options||[]).forEach((_,i)=>miniCheck(i));renderChips();
+}
+function miniCheck(i){
+  const ta=document.querySelector(`.opt textarea[data-i="${i}"]`),box=document.querySelector(`[data-m="${i}"]`);if(!ta||!box)return;
+  current.options[i].name=ta.value;
+  const r=check(ta.value),[g,l]=grade(r.score);
+  box.innerHTML=`<span class="${g}">${l} ${r.score}점</span><span>${r.len}자</span>`+r.items.filter(x=>x[0]!=='ok').map(([lv,t])=>`<span class="${lv}">${esc(t.split(' — ')[0].split(' (')[0])}</span>`).join('');
+  renderChips();
+}
+function renderChips(){
+  const el=$('chips');if(!el)return;
+  const names=(current.options||[]).map(o=>o.name).join(' ');
+  el.innerHTML=(current.tags||[]).map(t=>`<span class="${names.includes(t)?'dup':''}">${esc(t)}</span>`).join('');
+}
+async function copy(text,btn){
+  try{await navigator.clipboard.writeText(text);flash(btn,'복사됨')}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');flash(btn,'복사됨')}catch(_){flash(btn,'복사 실패')}t.remove()}
+}
+function flash(btn,msg){const o=btn.textContent;btn.textContent=msg;setTimeout(()=>btn.textContent=o,1400)}
+
+$('result').addEventListener('input',e=>{if(e.target.matches('.opt textarea'))miniCheck(+e.target.dataset.i)});
+$('result').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy)copy(current.options[+b.dataset.copy].name,b);
+  else if(b.dataset.use){$('cur').value=current.options[+b.dataset.use].name;renderCheck();saveDraft();$('cur').scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(b.id==='copyTags')copy((current.tags||[]).join(','),b);
+});
+
+/* ---- 입력 기억 ---- */
+const F=['cur','brand','cat','detail','point'];
+function saveDraft(){try{localStorage.setItem('pn-draft',JSON.stringify(Object.fromEntries(F.map(k=>[k,$(k).value]))))}catch(e){}}
+try{const d=JSON.parse(localStorage.getItem('pn-draft')||'null');if(d)F.forEach(k=>{if(typeof d[k]==='string')$(k).value=d[k]})}catch(e){}
+$('form').addEventListener('input',e=>{if(e.target.id==='cur')renderCheck();saveDraft()});
+$('clear').addEventListener('click',()=>{F.forEach(k=>$(k).value='');shots.forEach(s=>URL.revokeObjectURL(s.url));shots=[];autoVals={};renderThumbs();renderCheck();saveDraft();$('status').textContent=''});
+
+/* ---- 이미지: 끌어놓기·선택·붙여넣기, 긴 상세페이지는 조각내기 ---- */
+let shots=[],autoVals={},maxImg=16;
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.86));
+function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>res({im,u});im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
+async function prep(f){
+  const {im,u}=await loadImg(f),w=im.naturalWidth,h=im.naturalHeight,blobs=[];
+  if(h>w*2.2){ // 세로로 긴 상세페이지: 가로 1100px 기준, 약간 겹치게 조각
+    const s=Math.min(1,1100/w),seg=Math.round(w*1.5);
+    for(let sy=0;sy<h;sy+=seg){const sh=Math.min(seg+60,h-sy),c=document.createElement('canvas');
+      c.width=Math.round(w*s);c.height=Math.round(sh*s);c.getContext('2d').drawImage(im,0,sy,w,sh,0,0,c.width,c.height);blobs.push(await toBlob(c))}
+  }else{const s=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');
+    c.width=Math.round(w*s);c.height=Math.round(h*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);blobs.push(await toBlob(c))}
+  return{id:'s'+Math.random().toString(36).slice(2,8),name:f.name||'붙여넣은 이미지',url:u,blobs};
+}
+async function addFiles(list){
+  const fs=[...list].filter(f=>/^image\//.test(f.type));if(!fs.length)return;
+  F.forEach(k=>{if(autoVals[k]&&$(k).value===autoVals[k])$(k).value=''});autoVals={};
+  $('status').textContent='이미지 준비 중…';
+  for(const f of fs){try{shots.push(await prep(f))}catch(e){$('status').textContent=`${f.name} 은(는) 읽을 수 없는 이미지입니다`}}
+  renderThumbs();renderCheck();
+  const n=shots.reduce((a,s)=>a+s.blobs.length,0);
+  $('status').textContent=n>maxImg?`조각이 ${n}개라 앞쪽 ${maxImg}개만 읽습니다 — 꼭 필요한 이미지만 남겨 주세요`:`이미지 ${shots.length}장 준비 완료 — "AI 상품명 만들기"를 누르세요`;
+}
+function renderThumbs(){
+  $('thumbs').innerHTML=shots.map(s=>`<figure><img src="${esc(s.url)}" alt=""><figcaption>${esc(s.name)}${s.blobs.length>1?` · ${s.blobs.length}조각`:''}</figcaption><button type="button" data-rm="${s.id}" aria-label="이미지 빼기">×</button></figure>`).join('');
+}
+$('img').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
+$('thumbs').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const s=shots.find(x=>x.id===b.dataset.rm);if(s)URL.revokeObjectURL(s.url);shots=shots.filter(x=>x!==s);renderThumbs()});
+const zone=$('zone');
+['dragenter','dragover'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.add('on')}));
+['dragleave','drop'].forEach(t=>zone.addEventListener(t,e=>{e.preventDefault();zone.classList.remove('on')}));
+zone.addEventListener('drop',e=>addFiles(e.dataTransfer?.files||[]));
+zone.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('img').click()}});
+zone.tabIndex=0;
+document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>/^image\//.test(f.type));if(fs.length){e.preventDefault();addFiles(fs)}});
+
+/* ---- AI: 1단계 이미지 읽기 → 2단계 상품명 만들기 ---- */
+let sample=null,imgOK=false,busy=null,mode=null; // mode: 'claude'(claude.ai 내장) | 'server'(Vercel /api/claude)
+const getKey=()=>{try{return localStorage.getItem('pn-key')||''}catch(_){return $('akey').value}};
+const setKey=v=>{try{v?localStorage.setItem('pn-key',v):localStorage.removeItem('pn-key')}catch(_){}};
+$('akey').addEventListener('change',e=>setKey(e.target.value.trim()));
+const b2b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res({media_type:b.type||'image/jpeg',data:String(r.result).split(',')[1]});r.onerror=()=>rej(new Error('이미지 변환 실패'));r.readAsDataURL(b)});
+async function callAI(input,{images,onText}={}){
+  if(mode==='claude'){
+    const o={signal:busy.signal,modelTier:'default',onText};if(images?.length)o.images=images;
+    return (await sample(input,o)).text;
+  }
+  const messages=typeof input==='string'?[{role:'user',content:input}]:input;
+  const imgs=images?.length?await Promise.all(images.map(b2b64)):[];
+  const size=imgs.reduce((a,x)=>a+x.data.length,0);
+  if(size>3.6e6)throw Object.assign(new Error('이미지 용량이 커서 줄여야 함'),{code:'too_big'});
+  const r=await fetch('/api/claude',{method:'POST',signal:busy.signal,headers:{'content-type':'application/json','x-app-key':getKey()||$('akey').value.trim()},body:JSON.stringify({messages,images:imgs})});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401){setKey('');$('akey').value='';$('keybox').hidden=false;throw Object.assign(new Error(j.error||'접속 코드가 맞지 않습니다'),{code:'bad_key'})}
+  if(!r.ok)throw Object.assign(new Error(j.error||('서버 오류 '+r.status)),{code:'server_'+r.status});
+  return j.text||'';
+}
+const say=t=>{$('status').textContent=t};
+function extractPrompt(n){
+  return `첨부 이미지 ${n}장은 네이버 스마트스토어 상품 페이지와 상세페이지 캡처다. 세로로 긴 상세페이지는 위에서 아래 순서로 나눈 조각이다.
+이미지에 실제로 보이는 사실만 읽어서 정리하라. 추측하지 마라.
+설명 없이 아래 형식의 JSON 하나만 출력:
+{"cur":"이미지에 보이는 현재 상품명, 없으면 빈 문자열","brand":"브랜드명, 없으면 빈 문자열","cat":"보이는 카테고리, 없으면 빈 문자열","detail":"확인한 사실을 슬래시로 구분해 300자 이내 요약: 소재 / 형태·사이즈 / 사용법 / 용도·사용 부위 / 원산지 / 구성"}`;
+}
+function genPrompt(){
+  return `너는 네이버 스마트스토어 상품명 SEO 전문가다. 의료소모품·건강용품 유통사 이모스트의 상품 등록을 돕는다.
+[입력]
+브랜드: ${$('brand').value||'(없음)'}
+현재 상품명: ${$('cur').value||'(없음)'}
+카테고리: ${$('cat').value||'(미입력)'}
+상세페이지 핵심 내용: ${$('detail').value||'(미입력)'}
+강조할 판매 포인트: ${$('point').value||'(없음)'}
+[규칙]
+- 상품명은 공백 포함 25~50자. 브랜드가 있으면 맨 앞, 검색량이 큰 대표 키워드를 앞쪽에.
+- 같은 단어 반복 금지. 특수문자 금지(/ · [ ] ★ + 등).
+- 효능 단정 표현 금지(치료, 통증완화, 혈액순환 개선, 예방 등). 사용 부위·용도로 표현.
+- 판매조건·홍보 문구 금지(무료배송, 특가, 최저가, 1위, 베스트, 추천).
+- 상세페이지 내용과 다른 소재·기능을 쓰지 말 것. 현재 상품명과 상세 내용이 다르면 문제점에 지적.
+- 검색 의도가 다른 단어는 피함(예: 찜질팩에 '핫팩').
+- 검색량 수치는 지어내지 말 것.
+- 태그 10개: 상품명 3안 어디에도 없는 단어, 공백 없이, 용도·대상·선물·계절 등 확장 검색어.
+[출력] 설명 없이 JSON 하나만:
+{"problems":["현재 상품명의 문제점, 최대 4개, 한 문장씩"],"options":[{"label":"균형형","name":"","why":"한 문장"},{"label":"용도·부위 공략형","name":"","why":""},{"label":"짧은 브랜드형","name":"","why":""}],"tags":["10개"],"category":"추천 네이버 카테고리 경로, 확신 없으면 끝에 (확인 필요)","notes":["등록 전 확인할 점 1~3개"]}`;
+}
+function parse(t){
+  t=String(t||'').replace(/```(?:json)?/gi,'');
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');
+  if(a<0||b<a)throw Object.assign(new Error('답변에 JSON이 없음'),{kind:'parse'});
+  let s=t.slice(a,b+1);
+  try{return JSON.parse(s)}catch(_){}
+  try{return JSON.parse(s.replace(/,\s*([}\]])/g,'$1'))}catch(_){throw Object.assign(new Error('JSON 형식 오류'),{kind:'parse'})}
+}
+const isStop=err=>err?.name==='AbortError'||busy?.signal.aborted||['not_granted','rate_limited','bad_key','server_500'].includes(err?.code);
+async function ask(text,extra,label){
+  const t1=await callAI(text,{...extra,onText:({text})=>say(`${label} · ${text.length}자 작성`)});
+  try{return parse(t1)}catch(err){
+    say(`${label} · 형식을 다시 맞추는 중`);
+    const t2=await callAI([{role:'user',content:text},{role:'assistant',content:String(t1||'').slice(0,6000)},{role:'user',content:'위 답을 설명이나 코드블록 없이 유효한 JSON 하나로만 다시 출력해.'}]);
+    return parse(t2);
+  }
+}
+async function shrink(blobs,scale,max){
+  const out=[];
+  for(const b of blobs.slice(0,max)){
+    try{const bm=await createImageBitmap(b),c=document.createElement('canvas');
+      c.width=Math.round(bm.width*scale);c.height=Math.round(bm.height*scale);
+      c.getContext('2d').drawImage(bm,0,0,c.width,c.height);out.push(await toBlob(c))}catch(_){out.push(b)}
+  }
+  return out;
+}
+function errText(err){
+  if(err?.name==='AbortError'||busy?.signal.aborted)return'취소했습니다';
+  if(err?.code==='not_granted')return'AI 사용 권한이 허용되지 않았습니다 — 페이지를 새로고침한 뒤 허용을 눌러 주세요';
+  if(err?.code==='rate_limited')return'요청이 많습니다. 1~2분 뒤 다시 눌러 주세요';
+  const why=[err?.code,err?.message].filter(Boolean).join(' · ');
+  return'실패했습니다'+(why?` (원인: ${why})`:'')+' — 한 번 더 눌러 주세요';
+}
+
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(busy){busy.abort();return}
+  if(!mode){say('AI 연결을 준비하고 있습니다. 잠시 뒤 다시 눌러 주세요');return}
+  if(mode==='server'&&!(getKey()||$('akey').value.trim())){$('keybox').hidden=false;say('사내 접속 코드를 먼저 입력해 주세요');$('akey').focus();return}
+  if(mode==='server'&&$('akey').value.trim())setKey($('akey').value.trim());
+  if(!shots.length&&!$('cur').value.trim()&&!$('detail').value.trim()){say('이미지를 올리거나 상품명·상세 내용을 넣어 주세요');return}
+  if(shots.length&&!imgOK){say('이 화면에서는 이미지 읽기가 지원되지 않습니다 — 상세 내용을 글로 넣어 주세요');return}
+  busy=new AbortController();$('go').textContent='작성 중… (누르면 취소)';
+  let filled=0;
+  try{
+    if(shots.length){
+      let imgs=shots.flatMap(s=>s.blobs).slice(0,maxImg),facts;
+      say('1/2 · 이미지 읽는 중 (30초~1분)');
+      try{facts=await ask(extractPrompt(imgs.length),{images:imgs},'1/2 이미지 읽는 중')}
+      catch(err){
+        if(isStop(err))throw err;
+        say('1/2 · 이미지를 줄여서 다시 읽는 중');
+        imgs=await shrink(imgs,.7,8);
+        facts=await ask(extractPrompt(imgs.length),{images:imgs},'1/2 이미지 다시 읽는 중');
+      }
+      F.forEach(k=>{const v=typeof facts?.[k]==='string'?facts[k].trim():'';if(v&&!$(k).value.trim()){$(k).value=v;autoVals[k]=v;filled++}});
+      if(filled){renderCheck();saveDraft()}
+    }
+    const d=await ask(genPrompt(),{},shots.length?'2/2 상품명 만드는 중':'상품명 만드는 중');
+    if(!Array.isArray(d.options)||!d.options.length)throw Object.assign(new Error('추천안이 비어 있음'),{kind:'parse'});
+    current=d;$('sampleTag').hidden=true;renderResult();
+    say(filled?'완료 — 이미지에서 읽은 내용을 입력칸에 채웠습니다':'완료 — 아래 추천안을 확인하세요');
+    document.querySelector('.res').scrollIntoView({behavior:'smooth'});
+    saveHist(d);
+  }catch(err){
+    say((filled?'이미지는 읽었지만 상품명 단계에서 ':'')+errText(err));
+    try{console.error('[상품명 도구]',err)}catch(_){}
+  }finally{busy=null;$('go').textContent='AI 상품명 만들기'}
+});
+
+/* ---- 공유 기록 ---- */
+let col=null,histRows=[];
+const histMsg=m=>{$('hist').innerHTML=`<p class="muted">${esc(m)}</p>`};
+function fmt(ts){const d=new Date(ts);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
+function renderHist(){
+  if(!histRows.length){histMsg('아직 기록이 없습니다. 첫 AI 추천을 받으면 여기에 쌓입니다.');return}
+  $('hist').innerHTML=`<table class="stack"><thead><tr><th>시간</th><th>기존 상품명</th><th>추천 1안</th><th>관리</th></tr></thead><tbody>${histRows.map(h=>`<tr><td class="t">${esc(fmt(h.at))}</td><td>${esc(h.input?.cur||'')}</td><td>${esc(h.result?.options?.[0]?.name||'')}</td><td><div class="ac"><button type="button" data-load="${esc(h.id)}">불러오기</button><button type="button" data-del="${esc(h.id)}">삭제</button></div></td></tr>`).join('')}</tbody></table>`;
+}
+const LH='pn-hist';
+function localHist(rows){try{if(rows)localStorage.setItem(LH,JSON.stringify(rows.slice(0,40)));return JSON.parse(localStorage.getItem(LH)||'[]')}catch(_){return rows||[]}}
+async function saveHist(d){
+  const id='h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const rec={at:Date.now(),input:Object.fromEntries(F.map(k=>[k,$(k).value])),result:d};
+  if(mode==='server'){histRows=localHist([{id,...rec},...histRows]);renderHist();return}
+  if(!col)return;
+  try{await col.doc(id).set(rec)}
+  catch(e){$('status').textContent+=' · 공유 기록 저장은 실패했습니다'}
+}
+async function delHist(id){
+  if(mode==='server'){histRows=localHist(histRows.filter(x=>x.id!==id));renderHist();return}
+  await col.doc(id).delete();
+}
+$('hist').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const h=histRows.find(x=>x.id===(b.dataset.load||b.dataset.del));if(!h)return;
+  if(b.dataset.load){F.forEach(k=>{$(k).value=h.input?.[k]||''});current=h.result;$('sampleTag').hidden=true;renderCheck();renderResult();saveDraft();window.scrollTo({top:0,behavior:'smooth'})}
+  else{if(b.dataset.armed){try{await delHist(h.id)}catch(_){flash(b,'권한 없음')}}else{b.dataset.armed=1;b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{delete b.dataset.armed;b.textContent='삭제'},3000)}}
+});
+
+renderCheck();renderResult();
+
+const onClaude=typeof window.claude?.use==='function';
+if(!onClaude){ // Vercel 등 일반 웹사이트: 서버 경유
+  mode='server';imgOK=true;
+  if(!getKey())$('keybox').hidden=false;
+  $('histTitle').textContent='이 컴퓨터의 작업 기록';
+  $('histNote').textContent='AI 추천을 받을 때마다 이 브라우저에 자동 저장됩니다(최근 40건). "불러오기"로 다시 편집하세요.';
+  histRows=localHist();renderHist();
+}
+if(onClaude)(async()=>{
+  try{sample=await window.claude.use('sample');mode=sample?'claude':null;
+    if(sample){try{const lim=await sample.limits();imgOK=!!lim?.images;const m=typeof lim?.images==='number'?lim.images:(lim?.maxImages||lim?.images?.max);if(m>0)maxImg=Math.min(m,20)}catch(_){imgOK=false}}
+    if(sample&&!imgOK)$('status').textContent='이 화면에서는 이미지 읽기가 꺼져 있습니다 — 상세 내용을 글로 넣어 주세요';
+    if(!sample)$('status').textContent='AI 추천은 claude.ai에서 열었을 때 사용할 수 있습니다';
+  }catch(_){}
+})();
+if(onClaude)(async()=>{
+  try{const db=await window.claude.use('db');
+    if(!db){histMsg('공유 기록은 claude.ai에 로그인한 상태에서만 보입니다.');return}
+    col=db.collection('history');
+    const t=setTimeout(()=>{if(!histRows.length)histMsg('기록을 불러오지 못했습니다. 새로고침해 보세요.')},10000);
+    col.orderBy('at','desc').limit(40).onSnapshot(snap=>{clearTimeout(t);
+      const docs=snap?.docs||(Array.isArray(snap)?snap:[]);
+      histRows=docs.map(d=>({id:d.id,...(typeof d.data==='function'?d.data():(d.data||{}))}));renderHist()},
+      ()=>{clearTimeout(t);histMsg('기록을 불러오지 못했습니다.')});
+  }catch(_){histMsg('기록을 불러오지 못했습니다.')}
+})();
+}
+</script>
+</body>
+</html>
