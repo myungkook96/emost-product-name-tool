@@ -365,6 +365,10 @@ function errText(err){
   if(err?.name==='AbortError'||busy?.signal.aborted)return'취소했습니다';
   if(err?.code==='not_granted')return'AI 사용 권한이 허용되지 않았습니다 — 페이지를 새로고침한 뒤 허용을 눌러 주세요';
   if(err?.code==='rate_limited')return'요청이 많습니다. 1~2분 뒤 다시 눌러 주세요';
+  if(err?.message==='Failed to fetch'||err?.name==='TypeError'){
+    if(location.protocol==='file:')return'PC에 받은 파일을 직접 열어서 AI 서버가 없습니다 — claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열어 주세요';
+    return'AI 서버(/api/claude)에 연결하지 못했습니다 — Vercel 배포 주소에서 열었는지 확인하거나 claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열어 주세요';
+  }
   const why=[err?.code,err?.message].filter(Boolean).join(' · ');
   return'실패했습니다'+(why?` (원인: ${why})`:'')+' — 한 번 더 눌러 주세요';
 }
