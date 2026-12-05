@@ -372,7 +372,7 @@ function errText(err){
 $('form').addEventListener('submit',async e=>{
   e.preventDefault();
   if(busy){busy.abort();return}
-  if(!mode){say('AI 연결을 준비하고 있습니다. 잠시 뒤 다시 눌러 주세요');return}
+  if(!mode){say(aiState==='none'?NOAI:'AI 연결을 준비하고 있습니다 (최대 10초). 잠시 뒤 다시 눌러 주세요');return}
   if(mode==='server'&&!(getKey()||$('akey').value.trim())){$('keybox').hidden=false;say('사내 접속 코드를 먼저 입력해 주세요');$('akey').focus();return}
   if(mode==='server'&&$('akey').value.trim())setKey($('akey').value.trim());
   if(!shots.length&&!$('cur').value.trim()&&!$('detail').value.trim()){say('이미지를 올리거나 상품명·상세 내용을 넣어 주세요');return}
@@ -437,6 +437,8 @@ $('hist').addEventListener('click',async e=>{
 renderCheck();renderResult();
 
 const onClaude=typeof window.claude?.use==='function';
+let aiState='wait';
+const NOAI='이 화면에서는 AI가 연결되지 않았습니다. 일반 아티팩트 화면 claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열고, AI 사용 허용 창이 뜨면 "허용"을 눌러 주세요. 규칙 검사는 지금도 쓸 수 있습니다.';
 if(!onClaude){ // Vercel 등 일반 웹사이트: 서버 경유
   mode='server';imgOK=true;
   if(!getKey())$('keybox').hidden=false;
@@ -445,11 +447,11 @@ if(!onClaude){ // Vercel 등 일반 웹사이트: 서버 경유
   histRows=localHist();renderHist();
 }
 if(onClaude)(async()=>{
-  try{sample=await window.claude.use('sample');mode=sample?'claude':null;
+  try{sample=await window.claude.use('sample');mode=sample?'claude':null;aiState=sample?'ok':'none';
     if(sample){try{const lim=await sample.limits();imgOK=!!lim?.images;const m=typeof lim?.images==='number'?lim.images:(lim?.maxImages||lim?.images?.max);if(m>0)maxImg=Math.min(m,20)}catch(_){imgOK=false}}
     if(sample&&!imgOK)$('status').textContent='이 화면에서는 이미지 읽기가 꺼져 있습니다 — 상세 내용을 글로 넣어 주세요';
-    if(!sample)$('status').textContent='AI 추천은 claude.ai에서 열었을 때 사용할 수 있습니다';
-  }catch(_){}
+    if(!sample)$('status').textContent=NOAI;
+  }catch(_){aiState='none';$('status').textContent=NOAI}
 })();
 if(onClaude)(async()=>{
   try{const db=await window.claude.use('db');
