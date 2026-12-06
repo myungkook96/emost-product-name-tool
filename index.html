@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 </style>
 <header class="band top"><div class="wrap">
   <h1>스마트스토어 상품명 <b>검수기</b></h1>
-  <p class="muted" style="margin:0">이모스트 사내용 · 규칙 검사는 실시간, 추천안은 Claude가 작성</p>
+  <p class="muted" style="margin:0">이모스트 대표 전용 · 규칙 검사는 실시간, 추천안은 Claude가 작성</p>
 </div></header>
 
 <style>
@@ -90,8 +90,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
       <button type="button" id="clear">모두 비우기</button>
       <span class="muted" id="status" role="status"></span>
     </div>
-    <label id="keybox" hidden>사내 접속 코드 <span class="muted">처음 한 번만 입력하면 이 브라우저에 저장됩니다</span>
-      <input type="password" id="akey" autocomplete="off" placeholder="관리자에게 받은 코드"></label>
     <p class="muted sub" style="margin:0">아래 칸은 비워 두어도 됩니다. 이미지에서 읽은 내용이 자동으로 채워지고, 직접 고칠 수도 있습니다.</p>
     <label>현재 상품명 <span class="muted">입력하는 즉시 오른쪽에서 검사합니다</span>
       <input id="cur" class="big" placeholder="예: 다나은 면황토 사각 찜질팩 온찜질 면핫팩"></label>
@@ -151,8 +149,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .hist td button{min-height:36px;padding:0 10px;font-size:14px}
 </style>
 <section class="band hist"><div class="wrap">
-  <h2 id="histTitle">팀 공유 기록</h2>
-  <p class="muted" id="histNote" style="margin:6px 0 0">AI 추천을 받을 때마다 자동 저장되어 함께 쓰는 직원 모두가 볼 수 있습니다. "불러오기"로 다시 편집하세요.</p>
+  <h2>내 작업 기록</h2>
+  <p class="muted" style="margin:6px 0 0">AI 추천을 받을 때마다 자동 저장됩니다. 다른 컴퓨터에서 열어도 그대로 보이고, "불러오기"로 다시 편집할 수 있습니다.</p>
   <div id="hist"><p class="muted">기록을 불러오는 중…</p></div>
 </div></section>
 
@@ -288,25 +286,10 @@ zone.tabIndex=0;
 document.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>/^image\//.test(f.type));if(fs.length){e.preventDefault();addFiles(fs)}});
 
 /* ---- AI: 1단계 이미지 읽기 → 2단계 상품명 만들기 ---- */
-let sample=null,imgOK=false,busy=null,mode=null; // mode: 'claude'(claude.ai 내장) | 'server'(Vercel /api/claude)
-const getKey=()=>{try{return localStorage.getItem('pn-key')||''}catch(_){return $('akey').value}};
-const setKey=v=>{try{v?localStorage.setItem('pn-key',v):localStorage.removeItem('pn-key')}catch(_){}};
-$('akey').addEventListener('change',e=>setKey(e.target.value.trim()));
-const b2b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res({media_type:b.type||'image/jpeg',data:String(r.result).split(',')[1]});r.onerror=()=>rej(new Error('이미지 변환 실패'));r.readAsDataURL(b)});
+let sample=null,imgOK=false,busy=null,mode=null; // claude.ai 내장 Claude만 사용 (API 키 불필요)
 async function callAI(input,{images,onText}={}){
-  if(mode==='claude'){
-    const o={signal:busy.signal,modelTier:'default',onText};if(images?.length)o.images=images;
-    return (await sample(input,o)).text;
-  }
-  const messages=typeof input==='string'?[{role:'user',content:input}]:input;
-  const imgs=images?.length?await Promise.all(images.map(b2b64)):[];
-  const size=imgs.reduce((a,x)=>a+x.data.length,0);
-  if(size>3.6e6)throw Object.assign(new Error('이미지 용량이 커서 줄여야 함'),{code:'too_big'});
-  const r=await fetch('/api/claude',{method:'POST',signal:busy.signal,headers:{'content-type':'application/json','x-app-key':getKey()||$('akey').value.trim()},body:JSON.stringify({messages,images:imgs})});
-  const j=await r.json().catch(()=>({}));
-  if(r.status===401){setKey('');$('akey').value='';$('keybox').hidden=false;throw Object.assign(new Error(j.error||'접속 코드가 맞지 않습니다'),{code:'bad_key'})}
-  if(!r.ok)throw Object.assign(new Error(j.error||('서버 오류 '+r.status)),{code:'server_'+r.status});
-  return j.text||'';
+  const o={signal:busy.signal,modelTier:'default',onText};if(images?.length)o.images=images;
+  return (await sample(input,o)).text;
 }
 const say=t=>{$('status').textContent=t};
 function extractPrompt(n){
@@ -343,7 +326,7 @@ function parse(t){
   try{return JSON.parse(s)}catch(_){}
   try{return JSON.parse(s.replace(/,\s*([}\]])/g,'$1'))}catch(_){throw Object.assign(new Error('JSON 형식 오류'),{kind:'parse'})}
 }
-const isStop=err=>err?.name==='AbortError'||busy?.signal.aborted||['not_granted','rate_limited','bad_key','server_500'].includes(err?.code);
+const isStop=err=>err?.name==='AbortError'||busy?.signal.aborted||['not_granted','rate_limited'].includes(err?.code);
 async function ask(text,extra,label){
   const t1=await callAI(text,{...extra,onText:({text})=>say(`${label} · ${text.length}자 작성`)});
   try{return parse(t1)}catch(err){
@@ -365,10 +348,7 @@ function errText(err){
   if(err?.name==='AbortError'||busy?.signal.aborted)return'취소했습니다';
   if(err?.code==='not_granted')return'AI 사용 권한이 허용되지 않았습니다 — 페이지를 새로고침한 뒤 허용을 눌러 주세요';
   if(err?.code==='rate_limited')return'요청이 많습니다. 1~2분 뒤 다시 눌러 주세요';
-  if(err?.message==='Failed to fetch'||err?.name==='TypeError'){
-    if(location.protocol==='file:')return'PC에 받은 파일을 직접 열어서 AI 서버가 없습니다 — claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열어 주세요';
-    return'AI 서버(/api/claude)에 연결하지 못했습니다 — Vercel 배포 주소에서 열었는지 확인하거나 claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열어 주세요';
-  }
+  if(err?.message==='Failed to fetch'||err?.name==='TypeError')return'인터넷 연결이 끊겼거나 Claude에 연결하지 못했습니다 — 잠시 뒤 다시 눌러 주세요';
   const why=[err?.code,err?.message].filter(Boolean).join(' · ');
   return'실패했습니다'+(why?` (원인: ${why})`:'')+' — 한 번 더 눌러 주세요';
 }
@@ -377,8 +357,6 @@ $('form').addEventListener('submit',async e=>{
   e.preventDefault();
   if(busy){busy.abort();return}
   if(!mode){say(aiState==='none'?NOAI:'AI 연결을 준비하고 있습니다 (최대 10초). 잠시 뒤 다시 눌러 주세요');return}
-  if(mode==='server'&&!(getKey()||$('akey').value.trim())){$('keybox').hidden=false;say('사내 접속 코드를 먼저 입력해 주세요');$('akey').focus();return}
-  if(mode==='server'&&$('akey').value.trim())setKey($('akey').value.trim());
   if(!shots.length&&!$('cur').value.trim()&&!$('detail').value.trim()){say('이미지를 올리거나 상품명·상세 내용을 넣어 주세요');return}
   if(shots.length&&!imgOK){say('이 화면에서는 이미지 읽기가 지원되지 않습니다 — 상세 내용을 글로 넣어 주세요');return}
   busy=new AbortController();$('go').textContent='작성 중… (누르면 취소)';
@@ -417,18 +395,14 @@ function renderHist(){
   if(!histRows.length){histMsg('아직 기록이 없습니다. 첫 AI 추천을 받으면 여기에 쌓입니다.');return}
   $('hist').innerHTML=`<table class="stack"><thead><tr><th>시간</th><th>기존 상품명</th><th>추천 1안</th><th>관리</th></tr></thead><tbody>${histRows.map(h=>`<tr><td class="t">${esc(fmt(h.at))}</td><td>${esc(h.input?.cur||'')}</td><td>${esc(h.result?.options?.[0]?.name||'')}</td><td><div class="ac"><button type="button" data-load="${esc(h.id)}">불러오기</button><button type="button" data-del="${esc(h.id)}">삭제</button></div></td></tr>`).join('')}</tbody></table>`;
 }
-const LH='pn-hist';
-function localHist(rows){try{if(rows)localStorage.setItem(LH,JSON.stringify(rows.slice(0,40)));return JSON.parse(localStorage.getItem(LH)||'[]')}catch(_){return rows||[]}}
 async function saveHist(d){
   const id='h'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const rec={at:Date.now(),input:Object.fromEntries(F.map(k=>[k,$(k).value])),result:d};
-  if(mode==='server'){histRows=localHist([{id,...rec},...histRows]);renderHist();return}
   if(!col)return;
   try{await col.doc(id).set(rec)}
-  catch(e){$('status').textContent+=' · 공유 기록 저장은 실패했습니다'}
+  catch(e){$('status').textContent+=' · 기록 저장은 실패했습니다'}
 }
 async function delHist(id){
-  if(mode==='server'){histRows=localHist(histRows.filter(x=>x.id!==id));renderHist();return}
   await col.doc(id).delete();
 }
 $('hist').addEventListener('click',async e=>{
@@ -443,13 +417,7 @@ renderCheck();renderResult();
 const onClaude=typeof window.claude?.use==='function';
 let aiState='wait';
 const NOAI='이 화면에서는 AI가 연결되지 않았습니다. 일반 아티팩트 화면 claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM 으로 열고, AI 사용 허용 창이 뜨면 "허용"을 눌러 주세요. 규칙 검사는 지금도 쓸 수 있습니다.';
-if(!onClaude){ // Vercel 등 일반 웹사이트: 서버 경유
-  mode='server';imgOK=true;
-  if(!getKey())$('keybox').hidden=false;
-  $('histTitle').textContent='이 컴퓨터의 작업 기록';
-  $('histNote').textContent='AI 추천을 받을 때마다 이 브라우저에 자동 저장됩니다(최근 40건). "불러오기"로 다시 편집하세요.';
-  histRows=localHist();renderHist();
-}
+if(!onClaude){aiState='none';$('status').textContent=NOAI;histMsg('기록은 claude.ai 화면에서 열었을 때 보입니다.')}
 if(onClaude)(async()=>{
   try{sample=await window.claude.use('sample');mode=sample?'claude':null;aiState=sample?'ok':'none';
     if(sample){try{const lim=await sample.limits();imgOK=!!lim?.images;const m=typeof lim?.images==='number'?lim.images:(lim?.maxImages||lim?.images?.max);if(m>0)maxImg=Math.min(m,20)}catch(_){imgOK=false}}
@@ -459,7 +427,7 @@ if(onClaude)(async()=>{
 })();
 if(onClaude)(async()=>{
   try{const db=await window.claude.use('db');
-    if(!db){histMsg('공유 기록은 claude.ai에 로그인한 상태에서만 보입니다.');return}
+    if(!db){histMsg('기록은 claude.ai에 로그인한 상태에서만 보입니다.');return}
     col=db.collection('history');
     const t=setTimeout(()=>{if(!histRows.length)histMsg('기록을 불러오지 못했습니다. 새로고침해 보세요.')},10000);
     col.orderBy('at','desc').limit(40).onSnapshot(snap=>{clearTimeout(t);

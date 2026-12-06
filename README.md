@@ -1,26 +1,19 @@
-# 이모스트 스마트스토어 상품명 검수기
+# 이모스트 스마트스토어 상품명 검수기 (대표 전용)
 
-상품 페이지·상세페이지 캡처를 올리면 Claude가 내용을 읽고 네이버 스마트스토어에 맞는 상품명 3안과 태그 10개를 만들어 주는 사내용 도구입니다.
+상품 페이지·상세페이지 캡처를 올리면 Claude가 내용을 읽고 네이버 스마트스토어에 맞는 상품명 3안과 태그 10개를 만들어 주는 도구입니다.
 
-## 구성
+## 사용하는 곳
+**claude.ai 아티팩트에서만 AI가 작동합니다:** https://claude.ai/artifact/MAbDaFFS7dj4S9ibo5nsQM
+
+- AI는 claude.ai에 내장된 Claude를 쓰므로 **API 키가 필요 없습니다** (Claude 요금제 안에서 사용).
+- 작업 기록은 claude.ai에 저장되어 다른 컴퓨터에서도 보입니다.
+- Vercel 주소로 열면 규칙 검사만 되고 AI는 작동하지 않습니다.
+
+## 파일
 | 파일 | 역할 |
 |---|---|
 | `index.html` | 화면 전체 (실시간 규칙 검사, 이미지 업로드, 추천안, 작업 기록) |
-| `api/claude.js` | Claude API 중계 함수. API 키는 서버에만 있고 브라우저로 나가지 않음 |
-| `vercel.json` | 함수 실행 시간(60초), 보안 헤더, 검색엔진 노출 차단 |
+| `vercel.json` | 보안 헤더, 검색엔진 노출 차단 |
 
-## Vercel 환경변수 (필수)
-| 이름 | 값 |
-|---|---|
-| `ANTHROPIC_API_KEY` | Anthropic 콘솔에서 발급한 API 키 |
-| `APP_PASSWORD` | 직원에게 나눠 줄 사내 접속 코드 |
-| `ANTHROPIC_MODEL` | (선택) 기본값 `claude-sonnet-5-5` |
-
-환경변수를 바꾼 뒤에는 Vercel에서 **Redeploy** 해야 적용됩니다.
-
-## 작동 방식
-- claude.ai 아티팩트로 열면 내장 Claude와 팀 공유 기록을 사용합니다.
-- Vercel 등 일반 웹사이트로 열면 `/api/claude`를 거쳐 Claude API를 쓰고, 기록은 각자 브라우저에 저장됩니다.
-
-## 수정·배포
-`main` 브랜치에 push하면 Vercel이 자동으로 다시 배포합니다.
+## 수정
+`index.html`을 고친 뒤 claude.ai 아티팩트에 다시 게시하고, 이 저장소에도 올려 원본을 관리합니다.
