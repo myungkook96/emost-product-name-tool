@@ -203,7 +203,7 @@ let current={
 
 function renderResult(){
   const d=current;
-  if(!d){$('result').innerHTML='<p class="empty">왼쪽에 상품 정보를 넣고 "AI 상품명 추천받기"를 누르세요.</p>';return}
+  if(!d){$('result').innerHTML='<p class="empty">왼쪽에 상품 정보를 넣고 상품 이미지를 올리고 "AI 상품명 만들기"를 누르세요.</p>';return}
   const opts=(d.options||[]).map((o,i)=>`<div class="opt${i===0?' best':''}" data-i="${i}">
      <div class="lb"><span>${esc(o.label)}</span>${i===0?'<em>가장 추천</em>':''}</div>
      <textarea aria-label="${esc(o.label)} 상품명" data-i="${i}">${esc(o.name)}</textarea>
@@ -244,10 +244,11 @@ $('result').addEventListener('click',e=>{
 
 /* ---- 입력 기억 ---- */
 const F=['cur','brand','cat','detail','point'];
-function saveDraft(){try{localStorage.setItem('pn-draft',JSON.stringify(Object.fromEntries(F.map(k=>[k,$(k).value]))))}catch(e){}}
-try{const d=JSON.parse(localStorage.getItem('pn-draft')||'null');if(d)F.forEach(k=>{if(typeof d[k]==='string')$(k).value=d[k]})}catch(e){}
+function saveDraft(){} // 이전 상품 내용이 섞이지 않도록 입력칸은 저장·복원하지 않음 (지난 작업은 "내 작업 기록"에서 불러오기)
+try{localStorage.removeItem('pn-draft')}catch(e){}
 $('form').addEventListener('input',e=>{if(e.target.id==='cur')renderCheck();saveDraft()});
-$('clear').addEventListener('click',()=>{F.forEach(k=>$(k).value='');shots.forEach(s=>URL.revokeObjectURL(s.url));shots=[];autoVals={};renderThumbs();renderCheck();saveDraft();$('status').textContent=''});
+function newProduct(){F.forEach(k=>$(k).value='');autoVals={};current=null;$('sampleTag').hidden=true;renderResult();renderCheck()}
+$('clear').addEventListener('click',()=>{shots.forEach(s=>URL.revokeObjectURL(s.url));shots=[];renderThumbs();newProduct();$('status').textContent='모두 비웠습니다 — 새 상품 이미지를 올려 주세요'});
 
 /* ---- 이미지: 끌어놓기·선택·붙여넣기, 긴 상세페이지는 조각내기 ---- */
 let shots=[],autoVals={},maxImg=16,perCall=4; // perCall: Claude 한 번 호출에 보낼 수 있는 이미지 수
@@ -265,11 +266,14 @@ async function prep(f){
 }
 async function addFiles(list){
   const fs=[...list].filter(f=>/^image\//.test(f.type));if(!fs.length)return;
-  F.forEach(k=>{if(autoVals[k]&&$(k).value===autoVals[k])$(k).value=''});autoVals={};
+  const fresh=!shots.length;
+  if(fresh)newProduct(); // 새 상품: 이전 상품의 상품명·상세 내용이 섞이지 않게 전부 비움
+  else{F.forEach(k=>{if(autoVals[k]&&$(k).value===autoVals[k])$(k).value=''});autoVals={}}
   $('status').textContent='이미지 준비 중…';
   for(const f of fs){try{shots.push(await prep(f))}catch(e){$('status').textContent=`${f.name} 은(는) 읽을 수 없는 이미지입니다`}}
   renderThumbs();renderCheck();
   const n=shots.reduce((a,s)=>a+s.blobs.length,0);
+  if(fresh&&n<=maxImg){$('status').textContent=`새 상품 시작 — 이미지 ${shots.length}장 준비 완료, 입력칸을 비웠습니다. "AI 상품명 만들기"를 누르세요`;return}
   $('status').textContent=n>maxImg?`조각이 ${n}개라 앞쪽 ${maxImg}개만 읽습니다 — 꼭 필요한 이미지만 남겨 주세요`:`이미지 ${shots.length}장 준비 완료 — "AI 상품명 만들기"를 누르세요`;
 }
 function renderThumbs(){
@@ -319,6 +323,7 @@ function genPrompt(){
 - 효능 단정 표현 금지(치료, 통증완화, 혈액순환 개선, 예방 등). 사용 부위·용도로 표현.
 - 판매조건·홍보 문구 금지(무료배송, 특가, 최저가, 1위, 베스트, 추천).
 - 상세페이지 내용과 다른 소재·기능을 쓰지 말 것. 현재 상품명과 상세 내용이 다르면 문제점에 지적.
+- 현재 상품명과 상세 내용이 서로 다른 상품을 가리키면(예: 찜질기 vs 좌욕기) 반드시 상세 내용의 상품을 기준으로 만들고, 문제점 첫 줄에 "다른 상품 정보가 섞여 있음"을 적는다.
 - 검색 의도가 다른 단어는 피함(예: 찜질팩에 '핫팩').
 - 검색량 수치는 지어내지 말 것.
 - 태그 10개: 상품명 3안 어디에도 없는 단어, 공백 없이, 용도·대상·선물·계절 등 확장 검색어.
@@ -387,7 +392,7 @@ $('form').addEventListener('submit',async e=>{
         }
       }
       const facts=mergeFacts(parts);
-      F.forEach(k=>{const v=typeof facts?.[k]==='string'?facts[k].trim():'';if(v&&!$(k).value.trim()){$(k).value=v;autoVals[k]=v;filled++}});
+      ['cur','brand','cat','detail'].forEach(k=>{const v=typeof facts?.[k]==='string'?facts[k].trim():'';if(v){$(k).value=v;autoVals[k]=v;filled++}}); // 이미지가 기준: 입력칸을 이미지 내용으로 교체
       if(filled){renderCheck();saveDraft()}
     }
     const d=await ask(genPrompt(),{},shots.length?'2/2 상품명 만드는 중':'상품명 만드는 중');
