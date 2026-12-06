@@ -250,7 +250,7 @@ $('form').addEventListener('input',e=>{if(e.target.id==='cur')renderCheck();save
 $('clear').addEventListener('click',()=>{F.forEach(k=>$(k).value='');shots.forEach(s=>URL.revokeObjectURL(s.url));shots=[];autoVals={};renderThumbs();renderCheck();saveDraft();$('status').textContent=''});
 
 /* ---- 이미지: 끌어놓기·선택·붙여넣기, 긴 상세페이지는 조각내기 ---- */
-let shots=[],autoVals={},maxImg=16;
+let shots=[],autoVals={},maxImg=16,perCall=4; // perCall: Claude 한 번 호출에 보낼 수 있는 이미지 수
 const toBlob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.86));
 function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>res({im,u});im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
 async function prep(f){
@@ -292,8 +292,15 @@ async function callAI(input,{images,onText}={}){
   return (await sample(input,o)).text;
 }
 const say=t=>{$('status').textContent=t};
-function extractPrompt(n){
-  return `첨부 이미지 ${n}장은 네이버 스마트스토어 상품 페이지와 상세페이지 캡처다. 세로로 긴 상세페이지는 위에서 아래 순서로 나눈 조각이다.
+const chunk=(a,n)=>{const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o};
+function mergeFacts(parts){ // 묶음별로 읽은 내용을 하나로 합침
+  const pick=k=>parts.map(p=>typeof p?.[k]==='string'?p[k].trim():'').find(Boolean)||'';
+  const seen=new Set(),bits=[];
+  parts.forEach(p=>String(p?.detail||'').split('/').map(s=>s.trim()).filter(Boolean).forEach(s=>{if(!seen.has(s)){seen.add(s);bits.push(s)}}));
+  return{cur:pick('cur'),brand:pick('brand'),cat:pick('cat'),detail:bits.join(' / ').slice(0,700)};
+}
+function extractPrompt(n,g=0,G=1){
+  return `첨부 이미지 ${n}장은 네이버 스마트스토어 상품 페이지와 상세페이지 캡처다${G>1?` (전체 ${G}묶음 중 ${g+1}번째 묶음)`:''}. 세로로 긴 상세페이지는 위에서 아래 순서로 나눈 조각이다.
 이미지에 실제로 보이는 사실만 읽어서 정리하라. 추측하지 마라.
 설명 없이 아래 형식의 JSON 하나만 출력:
 {"cur":"이미지에 보이는 현재 상품명, 없으면 빈 문자열","brand":"브랜드명, 없으면 빈 문자열","cat":"보이는 카테고리, 없으면 빈 문자열","detail":"확인한 사실을 슬래시로 구분해 300자 이내 요약: 소재 / 형태·사이즈 / 사용법 / 용도·사용 부위 / 원산지 / 구성"}`;
@@ -363,15 +370,23 @@ $('form').addEventListener('submit',async e=>{
   let filled=0;
   try{
     if(shots.length){
-      let imgs=shots.flatMap(s=>s.blobs).slice(0,maxImg),facts;
-      say('1/2 · 이미지 읽는 중 (30초~1분)');
-      try{facts=await ask(extractPrompt(imgs.length),{images:imgs},'1/2 이미지 읽는 중')}
-      catch(err){
-        if(isStop(err))throw err;
-        say('1/2 · 이미지를 줄여서 다시 읽는 중');
-        imgs=await shrink(imgs,.7,8);
-        facts=await ask(extractPrompt(imgs.length),{images:imgs},'1/2 이미지 다시 읽는 중');
+      const all=shots.flatMap(s=>s.blobs).slice(0,maxImg),parts=[];
+      let groups=chunk(all,perCall);
+      for(let g=0;g<groups.length;g++){
+        const lab=`1/2 이미지 읽는 중 (${g+1}/${groups.length}묶음)`;say(lab);
+        try{parts.push(await ask(extractPrompt(groups[g].length,g,groups.length),{images:groups[g]},lab))}
+        catch(err){
+          if(isStop(err))throw err;
+          const m=/at most (\d+) image/i.exec(err?.message||'');
+          if(m&&+m[1]>0&&+m[1]<perCall){ // 허용 장수가 더 적으면 그에 맞춰 다시 나눔
+            perCall=+m[1];const rest=all.slice(groups.slice(0,g).flat().length);
+            groups=[...groups.slice(0,g),...chunk(rest,perCall)];g--;continue;
+          }
+          say(lab+' · 이미지를 줄여서 다시 읽는 중');
+          parts.push(await ask(extractPrompt(groups[g].length,g,groups.length),{images:await shrink(groups[g],.7,perCall)},lab));
+        }
       }
+      const facts=mergeFacts(parts);
       F.forEach(k=>{const v=typeof facts?.[k]==='string'?facts[k].trim():'';if(v&&!$(k).value.trim()){$(k).value=v;autoVals[k]=v;filled++}});
       if(filled){renderCheck();saveDraft()}
     }
@@ -420,7 +435,7 @@ const NOAI='이 화면에서는 AI가 연결되지 않았습니다. 일반 아�
 if(!onClaude){aiState='none';$('status').textContent=NOAI;histMsg('기록은 claude.ai 화면에서 열었을 때 보입니다.')}
 if(onClaude)(async()=>{
   try{sample=await window.claude.use('sample');mode=sample?'claude':null;aiState=sample?'ok':'none';
-    if(sample){try{const lim=await sample.limits();imgOK=!!lim?.images;const m=typeof lim?.images==='number'?lim.images:(lim?.maxImages||lim?.images?.max);if(m>0)maxImg=Math.min(m,20)}catch(_){imgOK=false}}
+    if(sample){try{const lim=await sample.limits();imgOK=!!lim?.images;const m=typeof lim?.images==='number'?lim.images:(lim?.maxImages||lim?.images?.max);if(m>0)perCall=Math.min(m,4);const pc=lim?.maxImagesPerCall||lim?.perCall;if(pc>0)perCall=Math.min(pc,4)}catch(_){imgOK=false}}
     if(sample&&!imgOK)$('status').textContent='이 화면에서는 이미지 읽기가 꺼져 있습니다 — 상세 내용을 글로 넣어 주세요';
     if(!sample)$('status').textContent=NOAI;
   }catch(_){aiState='none';$('status').textContent=NOAI}
