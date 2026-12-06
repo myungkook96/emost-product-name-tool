@@ -133,6 +133,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .chips span.dup{color:var(--bad);border-color:currentColor;text-decoration:line-through}
 .notes{margin-top:18px;font-size:15px}.notes ul{margin:6px 0 0;padding-left:20px}
 .empty{color:var(--mute);border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center}
+.kw{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:20px;display:grid;gap:14px}
+.kw-h{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+.kw-h h3{margin:0;font-size:18px}
+.kw-g{display:grid;grid-template-columns:10em minmax(0,1fr);gap:10px;align-items:start}
+@media(max-width:600px){.kw-g{grid-template-columns:minmax(0,1fr)}}
+.kw-g>b{font-size:15px;padding-top:6px;line-height:1.3}
+.kw-g>b small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.kwc{display:inline-flex;align-items:center;gap:6px;min-height:38px;border:1px solid var(--line);border-radius:20px;padding:4px 13px;font-size:15px;font-weight:500;background:var(--bg)}
+.kwc[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kwc i{font-style:normal;font-size:12px;font-weight:400;opacity:.75;white-space:nowrap}
+.avoid{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+.avoid s{color:var(--bad);font-weight:500}
+.kw-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;border-top:1px solid var(--line);padding-top:12px}
+.kw-links a{color:var(--acc);text-underline-offset:3px}
 </style>
 <section class="band res"><div class="wrap">
   <div class="res-h"><h2>추천 상품명</h2><span class="tag-sample" id="sampleTag">예시: 다나은 황토 찜질팩 분석 결과</span></div>
@@ -190,6 +204,7 @@ function renderCheck(){
 }
 
 /* ---- 결과 ---- */
+const KG=[['main','대표 키워드','가장 많이 찾는 상품 이름'],['attr','속성 키워드','소재·형태·기능'],['use','용도·대상 키워드','쓰는 곳·쓰는 사람'],['longtail','조합 키워드','구체적으로 찾는 검색어']];
 let current={
   problems:['"면황토"라고 썼지만 상세페이지는 "극세사 황토" — 상품명과 상세가 다릅니다','핵심 강점인 "냉찜질"과 "전자레인지"가 상품명에 없습니다','"핫팩"은 일회용 핫팩 검색과 섞여 구매로 이어지기 어렵습니다'],
   options:[
@@ -198,9 +213,30 @@ let current={
     {label:'짧은 브랜드형',name:'다나은 황토 냉온찜질팩 전자레인지용 사각 극세사',why:'모바일에서 잘리지 않고 브랜드가 또렷함'}],
   tags:['황토팩','온열찜질','냉찜질팩','배찜질','생리통찜질','목찜질','부모님선물','효도선물','겨울선물','재사용찜질팩'],
   category:'생활/건강 > 건강관리용품 > 찜질용품 > 찜질팩 (확인 필요)',
-  notes:['"황토찜질팩"과 "전자레인지찜질팩" 중 검색량이 큰 쪽을 네이버 광고 키워드 도구에서 확인해 앞에 두세요']
+  notes:['"황토찜질팩"과 "전자레인지찜질팩" 중 검색량이 큰 쪽을 네이버 광고 키워드 도구에서 확인해 앞에 두세요'],
+  keywords:{
+    main:[{kw:'찜질팩',comp:'높음',why:'이 상품을 찾는 가장 기본 검색어'},{kw:'황토찜질팩',comp:'중간',why:'소재를 붙여 찾는 검색어'}],
+    attr:[{kw:'전자레인지',comp:'중간',why:'데워 쓰는 방식'},{kw:'냉온찜질',comp:'중간',why:'냉·온 겸용'},{kw:'극세사',comp:'낮음',why:'겉감 소재'},{kw:'사각',comp:'낮음',why:'형태'},{kw:'국산',comp:'낮음',why:'Made in Korea'}],
+    use:[{kw:'허리',comp:'중간',why:'상세페이지 사용 부위'},{kw:'어깨',comp:'중간',why:'상세페이지 사용 부위'},{kw:'무릎',comp:'낮음',why:'상세페이지 사용 부위'},{kw:'부모님선물',comp:'중간',why:'선물 수요'}],
+    longtail:[{kw:'전자레인지 찜질팩',comp:'중간',why:'사용법+상품'},{kw:'냉온 찜질팩',comp:'중간',why:'기능+상품'},{kw:'황토 온열팩',comp:'낮음',why:'소재+유사어'}],
+    avoid:[{kw:'핫팩',why:'일회용 핫팩과 검색 의도가 다름'},{kw:'통증완화',why:'효능 단정 표현'},{kw:'면황토',why:'상세페이지 소재(극세사)와 다름'}]
+  }
 };
+current.sel=allKw(current);
 
+function allKw(d){const k=d?.keywords||{};return KG.flatMap(([g])=>(k[g]||[]).map(x=>String(x?.kw||'').trim()).filter(Boolean))}
+const compact=s=>String(s||'').replace(/\s+/g,'');
+function kwBoard(d){
+  const k=d.keywords;if(!k||!allKw(d).length)return'';
+  const sel=new Set(d.sel||[]);
+  const rows=KG.map(([g,t,s])=>(k[g]||[]).length?`<div class="kw-g"><b>${t}<small>${s}</small></b><div class="chips">${k[g].map(x=>`<button type="button" class="kwc" data-kw="${esc(x.kw)}" aria-pressed="${sel.has(String(x.kw).trim())}" title="${esc(x.why||'')}">${esc(x.kw)}${x.comp?`<i>경쟁 ${esc(x.comp)}</i>`:''}</button>`).join('')}</div></div>`:'').join('');
+  const av=(k.avoid||[]).length?`<div class="kw-g"><b>쓰면 안 되는 키워드<small>효능·과장·다른 상품</small></b><ul class="avoid">${k.avoid.map(x=>`<li><s>${esc(x.kw)}</s> — ${esc(x.why||'')}</li>`).join('')}</ul></div>`:'';
+  const q=(k.main||[]).slice(0,3).map(x=>`<a href="https://search.shopping.naver.com/search/all?query=${encodeURIComponent(x.kw)}" target="_blank" rel="noopener">네이버쇼핑에서 "${esc(x.kw)}" 경쟁 상품 보기</a>`).join('');
+  return`<div class="kw"><div class="kw-h"><h3>키워드 분석</h3><span class="muted">눌러서 넣고 빼기 · 경쟁도는 AI 추정이니 아래 링크로 꼭 확인하세요</span></div>${rows}${av}
+   <div class="actions"><button type="button" class="btn-p" id="regen">선택한 키워드로 상품명 다시 만들기</button><button type="button" id="copyKw">선택 키워드 복사</button><span class="muted" id="kwCount"></span></div>
+   <div class="kw-links">${q}<a href="https://datalab.naver.com/shoppingInsight/sCategory.naver" target="_blank" rel="noopener">네이버 데이터랩 쇼핑인사이트</a><a href="https://manage.searchad.naver.com/" target="_blank" rel="noopener">네이버 검색광고 키워드 도구(검색량)</a></div></div>`;
+}
+function kwCount(){const el=$('kwCount');if(el)el.textContent=`선택 ${(current?.sel||[]).length}개 / 전체 ${allKw(current).length}개`}
 function renderResult(){
   const d=current;
   if(!d){$('result').innerHTML='<p class="empty">왼쪽에 상품 정보를 넣고 상품 이미지를 올리고 "AI 상품명 만들기"를 누르세요.</p>';return}
@@ -211,16 +247,27 @@ function renderResult(){
      <p class="why">${esc(o.why)}</p>
      <div class="actions"><button type="button" data-copy="${i}">상품명 복사</button><button type="button" data-use="${i}">검수표로 보내기</button></div></div>`).join('');
   $('result').innerHTML=(d.problems?.length?`<div class="probs"><h3>현재 상품명의 문제점</h3><ul>${d.problems.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`:'')
+   +kwBoard(d)
    +`<div class="opts">${opts}</div>
    <div class="tags"><div class="actions" style="justify-content:space-between"><h2 style="font-size:18px">태그 ${(d.tags||[]).length}개 <span class="muted" style="font-weight:400">· 상품명과 겹치면 줄이 그어집니다</span></h2><button type="button" id="copyTags">태그 전체 복사</button></div><div class="chips" id="chips"></div></div>`
    +`<div class="notes">${d.category?`<div><b>카테고리</b> ${esc(d.category)}</div>`:''}${d.notes?.length?`<ul>${d.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}</div>`;
-  (d.options||[]).forEach((_,i)=>miniCheck(i));renderChips();
+  (d.options||[]).forEach((_,i)=>miniCheck(i));renderChips();kwCount();
 }
 function miniCheck(i){
   const ta=document.querySelector(`.opt textarea[data-i="${i}"]`),box=document.querySelector(`[data-m="${i}"]`);if(!ta||!box)return;
   current.options[i].name=ta.value;
   const r=check(ta.value),[g,l]=grade(r.score);
-  box.innerHTML=`<span class="${g}">${l} ${r.score}점</span><span>${r.len}자</span>`+r.items.filter(x=>x[0]!=='ok').map(([lv,t])=>`<span class="${lv}">${esc(t.split(' — ')[0].split(' (')[0])}</span>`).join('');
+  let extra='';const name=ta.value.trim(),nc=compact(name);
+  if(current.keywords){
+    const want=current.sel||[],has=want.filter(w=>nc.includes(compact(w)));
+    if(want.length)extra+=`<span>선택 키워드 ${has.length}/${want.length} 포함</span>`;
+    const m0=String(current.keywords.main?.[0]?.kw||'').trim();
+    if(m0){const pos=name.indexOf(m0);if(!nc.includes(compact(m0)))extra+=`<span class="bad">대표 키워드 "${esc(m0)}" 없음</span>`;else if(pos>15)extra+=`<span class="warn">대표 키워드를 앞쪽으로</span>`;else extra+=`<span class="ok">대표 키워드 앞쪽 ✓</span>`}
+    const bad=(current.keywords.avoid||[]).map(x=>String(x.kw||'').trim()).filter(w=>w&&nc.includes(compact(w)));
+    if(bad.length)extra+=`<span class="bad">금지 키워드: ${esc(bad.join(', '))}</span>`;
+  }
+  const br=$('brand').value.trim();if(br&&name&&!name.startsWith(br))extra+=`<span class="warn">브랜드를 맨 앞에</span>`;
+  box.innerHTML=`<span class="${g}">${l} ${r.score}점</span><span>${r.len}자</span>`+r.items.filter(x=>x[0]!=='ok').map(([lv,t])=>`<span class="${lv}">${esc(t.split(' — ')[0].split(' (')[0])}</span>`).join('')+extra;
   renderChips();
 }
 function renderChips(){
@@ -237,6 +284,9 @@ function flash(btn,msg){const o=btn.textContent;btn.textContent=msg;setTimeout((
 $('result').addEventListener('input',e=>{if(e.target.matches('.opt textarea'))miniCheck(+e.target.dataset.i)});
 $('result').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.classList.contains('kwc')){const w=String(b.dataset.kw).trim(),s=new Set(current.sel||[]);s.has(w)?s.delete(w):s.add(w);current.sel=[...s];b.setAttribute('aria-pressed',s.has(w));(current.options||[]).forEach((_,i)=>miniCheck(i));kwCount();return}
+  if(b.id==='regen'){regen();return}
+  if(b.id==='copyKw'){copy((current.sel||[]).join(','),b);return}
   if(b.dataset.copy)copy(current.options[+b.dataset.copy].name,b);
   else if(b.dataset.use){$('cur').value=current.options[+b.dataset.use].name;renderCheck();saveDraft();$('cur').scrollIntoView({behavior:'smooth',block:'center'})}
   else if(b.id==='copyTags')copy((current.tags||[]).join(','),b);
@@ -309,7 +359,7 @@ function extractPrompt(n,g=0,G=1){
 설명 없이 아래 형식의 JSON 하나만 출력:
 {"cur":"이미지에 보이는 현재 상품명, 없으면 빈 문자열","brand":"브랜드명, 없으면 빈 문자열","cat":"보이는 카테고리, 없으면 빈 문자열","detail":"확인한 사실을 슬래시로 구분해 300자 이내 요약: 소재 / 형태·사이즈 / 사용법 / 용도·사용 부위 / 원산지 / 구성"}`;
 }
-function genPrompt(){
+function genPrompt(extra=''){
   return `너는 네이버 스마트스토어 상품명 SEO 전문가다. 의료소모품·건강용품 유통사 이모스트의 상품 등록을 돕는다.
 [입력]
 브랜드: ${$('brand').value||'(없음)'}
@@ -327,8 +377,18 @@ function genPrompt(){
 - 검색 의도가 다른 단어는 피함(예: 찜질팩에 '핫팩').
 - 검색량 수치는 지어내지 말 것.
 - 태그 10개: 상품명 3안 어디에도 없는 단어, 공백 없이, 용도·대상·선물·계절 등 확장 검색어.
+[키워드 분석 규칙]
+- 상세 내용에 근거가 있는 키워드만. 실제 네이버 쇼핑에서 소비자가 입력할 말로.
+- main(대표) 1~3개: 상품을 부르는 가장 일반적인 이름(예: 좌욕기, 찜질팩). attr(속성) 3~6개: 소재·형태·사이즈·기능. use(용도·대상) 2~6개: 사용 장소·사용자·사용 부위·선물. longtail(조합) 3~6개: 2~3단어 조합 검색어.
+- comp는 네이버 쇼핑 경쟁 정도를 "높음","중간","낮음" 중 하나로 추정(수치 금지). why는 근거 한 구절.
+- avoid 2~5개: 효능 단정, 과장·홍보, 다른 상품과 헷갈리는 단어, 상세와 다른 소재. 각각 why.
+[상품명 조립 규칙]
+- 브랜드 다음에 대표 키워드를 바로 배치(앞 15자 이내).
+- 네이버는 띄어 쓴 단어를 서로 조합해 검색에 맞추므로, 조합 키워드는 단어로 나눠 넣고 같은 단어를 두 번 쓰지 않는다.
+- 3안은 서로 다른 키워드 전략을 쓴다.
+${extra}
 [출력] 설명 없이 JSON 하나만:
-{"problems":["현재 상품명의 문제점, 최대 4개, 한 문장씩"],"options":[{"label":"균형형","name":"","why":"한 문장"},{"label":"용도·부위 공략형","name":"","why":""},{"label":"짧은 브랜드형","name":"","why":""}],"tags":["10개"],"category":"추천 네이버 카테고리 경로, 확신 없으면 끝에 (확인 필요)","notes":["등록 전 확인할 점 1~3개"]}`;
+{"keywords":{"main":[{"kw":"","comp":"","why":""}],"attr":[],"use":[],"longtail":[],"avoid":[{"kw":"","why":""}]},"problems":["현재 상품명의 문제점, 최대 4개, 한 문장씩"],"options":[{"label":"균형형","name":"","why":"한 문장"},{"label":"용도·부위 공략형","name":"","why":""},{"label":"짧은 브랜드형","name":"","why":""}],"tags":["10개"],"category":"추천 네이버 카테고리 경로, 확신 없으면 끝에 (확인 필요)","notes":["등록 전 확인할 점 1~3개"]}`;
 }
 function parse(t){
   t=String(t||'').replace(/```(?:json)?/gi,'');
@@ -397,7 +457,7 @@ $('form').addEventListener('submit',async e=>{
     }
     const d=await ask(genPrompt(),{},shots.length?'2/2 상품명 만드는 중':'상품명 만드는 중');
     if(!Array.isArray(d.options)||!d.options.length)throw Object.assign(new Error('추천안이 비어 있음'),{kind:'parse'});
-    current=d;$('sampleTag').hidden=true;renderResult();
+    d.sel=allKw(d);current=d;$('sampleTag').hidden=true;renderResult();
     say(filled?'완료 — 이미지에서 읽은 내용을 입력칸에 채웠습니다':'완료 — 아래 추천안을 확인하세요');
     document.querySelector('.res').scrollIntoView({behavior:'smooth'});
     saveHist(d);
@@ -406,6 +466,27 @@ $('form').addEventListener('submit',async e=>{
     try{console.error('[상품명 도구]',err)}catch(_){}
   }finally{busy=null;$('go').textContent='AI 상품명 만들기'}
 });
+
+async function regen(){
+  if(busy){busy.abort();return}
+  if(!mode){say(aiState==='none'?NOAI:'AI 연결을 준비하고 있습니다. 잠시 뒤 다시 눌러 주세요');return}
+  const prev=current,sel=prev?.sel||[];
+  if(!sel.length){say('키워드를 하나 이상 선택해 주세요');return}
+  const off=allKw(prev).filter(w=>!sel.includes(w)),avoid=(prev.keywords?.avoid||[]).map(x=>x.kw);
+  const extra=`[이번에 반드시 반영할 키워드 — 대표 키워드 우선]
+${sel.join(', ')}
+[빼야 할 키워드] ${[...off,...avoid].join(', ')||'(없음)'}
+- 3안 모두 대표 키워드를 포함하고, 선택 키워드를 최대한 많이 담되 50자를 넘기지 말 것.`;
+  busy=new AbortController();const btn=$('regen');if(btn)btn.textContent='다시 만드는 중… (누르면 취소)';$('go').textContent='작성 중… (누르면 취소)';
+  say('선택한 키워드로 상품명을 다시 만드는 중');
+  try{
+    const d=await ask(genPrompt(extra),{},'선택 키워드로 다시 만드는 중');
+    if(!Array.isArray(d.options)||!d.options.length)throw Object.assign(new Error('추천안이 비어 있음'),{kind:'parse'});
+    current={...d,keywords:prev.keywords,sel};renderResult();
+    say('완료 — 선택한 키워드로 다시 만들었습니다');saveHist(current);
+  }catch(err){say(errText(err))}
+  finally{busy=null;$('go').textContent='AI 상품명 만들기';const b2=$('regen');if(b2)b2.textContent='선택한 키워드로 상품명 다시 만들기'}
+}
 
 /* ---- 공유 기록 ---- */
 let col=null,histRows=[];
@@ -428,7 +509,7 @@ async function delHist(id){
 $('hist').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   const h=histRows.find(x=>x.id===(b.dataset.load||b.dataset.del));if(!h)return;
-  if(b.dataset.load){F.forEach(k=>{$(k).value=h.input?.[k]||''});current=h.result;$('sampleTag').hidden=true;renderCheck();renderResult();saveDraft();window.scrollTo({top:0,behavior:'smooth'})}
+  if(b.dataset.load){F.forEach(k=>{$(k).value=h.input?.[k]||''});current=h.result;if(current?.keywords&&!Array.isArray(current.sel))current.sel=allKw(current);$('sampleTag').hidden=true;renderCheck();renderResult();saveDraft();window.scrollTo({top:0,behavior:'smooth'})}
   else{if(b.dataset.armed){try{await delHist(h.id)}catch(_){flash(b,'권한 없음')}}else{b.dataset.armed=1;b.textContent='한 번 더 누르면 삭제';setTimeout(()=>{delete b.dataset.armed;b.textContent='삭제'},3000)}}
 });
 
